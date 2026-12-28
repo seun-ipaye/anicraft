@@ -244,7 +244,7 @@ fn tween_with_end_only_outline() -> (Session, LayerId, ElementId) {
     run(&mut s, "draw.rect", json!({"x": 0, "y": 0, "w": 40, "h": 40, "fill": null, "stroke": "#000000"}));
     run(&mut s, "timeline.goto", json!({"frame": 5}));
     run(&mut s, "timeline.insert_keyframe", json!({}));
-    let grown = ElementId(run(&mut s, "draw.rect", json!({"x": 100, "y": 0, "w": 40, "h": 40, "fill": null, "stroke": "#000000"}))["element"].as_u64().unwrap());
+    let grown = ElementId(run(&mut s, "draw.rect", json!({"x": 100, "y": 0, "w": 40, "h": 40, "fill": null, "stroke": "#ff0000"}))["element"].as_u64().unwrap());
     run(&mut s, "timeline.goto", json!({"frame": 0}));
     run(&mut s, "timeline.create_shape_tween", json!({}));
     run(&mut s, "timeline.goto", json!({"frame": 2}));

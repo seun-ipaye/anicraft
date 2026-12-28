@@ -409,6 +409,12 @@ pub fn transform_by(app: &mut App, delta: &anicraft_engine::geom::Affine) -> boo
     run_on(app, "frames.transform", json!({"a": a, "b": b, "c": c, "d": d, "e": e, "f": f, "merge": false}), true).is_some()
 }
 
+/// The note a multi-frame edit adds when items on keyframes outside the markers were left alone.
+fn outside_note(v: &serde_json::Value) -> String {
+    let n = v["outside"].as_u64().unwrap_or(0) as usize;
+    if n == 0 { String::new() } else { format!(" {}", trn!("{n} item on a keyframe outside the markers was left alone.", "{n} items on keyframes outside the markers were left alone.", n)) }
+}
+
 /// The Edit menu, the Align panel and their shortcuts with Edit Multiple Frames on: they act on
 /// the selection on every keyframe. True when handled here.
 pub fn invoke(app: &mut App, id: &str) -> bool {
@@ -425,20 +431,20 @@ pub fn invoke(app: &mut App, id: &str) -> bool {
         "edit.delete" if has_sel => {
             if let Some(v) = run_on(app, "frames.delete", json!({}), true) {
                 let n = v["deleted"].as_u64().unwrap_or(0) as usize;
-                app.status_ok(trn!("Deleted {n} element on the frames between the markers. {undo} to undo.", "Deleted {n} elements on the frames between the markers. {undo} to undo.", n, undo = undo));
+                app.status_ok(format!("{}{}", trn!("Deleted {n} element on the frames between the markers. {undo} to undo.", "Deleted {n} elements on the frames between the markers. {undo} to undo.", n, undo = undo), outside_note(&v)));
             }
         }
         "edit.copy" if has_sel => {
             if let Some(v) = run_on(app, "frames.copy", json!({}), true) {
                 let n = v["copied"].as_u64().unwrap_or(0) as usize;
                 let key = crate::platform::shortcut_label(app.keymap.primary("edit.paste_in_place").unwrap_or("Ctrl+Shift+V"));
-                app.status_ok(trn!("Copied {n} element. Paste in Place ({key}) puts it back on its keyframe.", "Copied {n} elements. Paste in Place ({key}) puts each back on its keyframe.", n, key = key));
+                app.status_ok(format!("{}{}", trn!("Copied {n} element. Paste in Place ({key}) puts it back on its keyframe.", "Copied {n} elements. Paste in Place ({key}) puts each back on its keyframe.", n, key = key), outside_note(&v)));
             }
         }
         "edit.cut" if has_sel => {
             if let Some(v) = run_on(app, "frames.cut", json!({}), true) {
                 let n = v["cut"].as_u64().unwrap_or(0) as usize;
-                app.status_ok(trn!("Cut {n} element from the frames between the markers. {undo} to undo.", "Cut {n} elements from the frames between the markers. {undo} to undo.", n, undo = undo));
+                app.status_ok(format!("{}{}", trn!("Cut {n} element from the frames between the markers. {undo} to undo.", "Cut {n} elements from the frames between the markers. {undo} to undo.", n, undo = undo), outside_note(&v)));
             }
         }
         // Paste in Place: onto the keyframes between the markers.
