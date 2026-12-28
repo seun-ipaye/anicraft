@@ -1615,7 +1615,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
             if matches!(app.tl_drag, TlDrag::Select | TlDrag::Move { .. }) {
+                // What the drag itself said (the move hint, or what moved) stays: the
+                // selection count joins it instead of replacing it.
+                let said = app.status.as_ref().filter(|s| !s.error).map(|s| s.text.clone());
                 select_frame_art(app);
+                if let (Some(said), Some(status)) = (said, app.status.as_ref()) && status.text != said {
+                    let text = format!("{said} {}", status.text);
+                    app.status_ok(text);
+                }
             }
             app.tl_drag = TlDrag::None;
         }
