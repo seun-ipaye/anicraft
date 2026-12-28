@@ -19,7 +19,7 @@
 //! program; nothing was copied.
 
 use crate::{CommandSpec, MAX_FRAME, Result, Session};
-use anicraft_doc::{ColorTransform, DisplayItem, DisplayList, Document, Element, ElementId, LayerId, LayerKind, Rgba, Timeline};
+use anicraft_doc::{ColorTransform, DisplayItem, DisplayList, Document, Element, ElementId, LayerId, LayerKind, Rgba, Timeline, TweenKind};
 use anicraft_geom::{Affine, Rect, Vec2};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
@@ -276,10 +276,12 @@ pub fn onion_frames(tl: &Timeline, playhead: u32, skin: &OnionSkin) -> Vec<Extra
 }
 
 /// The keyframe that owns `element` on `layer` as Edit Multiple Frames reaches it from `frame`:
-/// the keyframe covering `frame` when it holds the element, else the keyframe that does. A shape
-/// tween draws an outline that only its end keyframe holds, so its owner is that end keyframe, not
-/// the one under the playhead. `None` when the layer is not one Edit Multiple Frames edits, or no
-/// keyframe holds the element.
+/// the keyframe covering `frame` when it holds the element, else the end keyframe of the shape
+/// tween covering `frame`, when that end keyframe holds it. A shape tween draws an outline that
+/// only its end keyframe holds, so its owner is that end keyframe, not the one under the playhead.
+/// Only that tween's endpoint is searched: a copy of the element on another keyframe (ids are kept
+/// when a keyframe is copied) does not own it. `None` when the layer is not one Edit Multiple
+/// Frames edits, or neither keyframe holds the element.
 pub fn owning_keyframe(tl: &Timeline, layer: LayerId, frame: u32, element: ElementId) -> Option<u32> {
     let i = tl.layers.iter().position(|l| l.id == layer)?;
     if !multi_editable(tl, i) {
@@ -287,7 +289,15 @@ pub fn owning_keyframe(tl: &Timeline, layer: LayerId, frame: u32, element: Eleme
     }
     let l = tl.layers.get(i)?;
     let holds = |k: &anicraft_doc::Keyframe| k.elements.iter().any(|e| e.id == element);
-    l.keyframe_at(frame).filter(|k| holds(k)).or_else(|| l.keyframes.iter().map(|k| &**k).find(|k| holds(k))).map(|k| k.start)
+    let covering = l.keyframe_at(frame)?;
+    if holds(covering) {
+        return Some(covering.start);
+    }
+    // As the document evaluates it: a motion tween wins, and the tween runs into the keyframe
+    // that starts where this one ends.
+    let shape = covering.motion.is_none() && covering.tween.as_ref().is_some_and(|t| t.kind == TweenKind::Shape);
+    let end = l.keyframe_starting_at(covering.end()).and_then(|k| l.keyframes.get(k))?;
+    (shape && holds(end)).then_some(end.start)
 }
 
 /// The keyframes Edit Multiple Frames draws besides the playhead's: on each editable layer,

@@ -491,8 +491,10 @@ pub fn adopt_selection(app: &mut App) {
         .iter()
         .filter_map(|(l, e)| anicraft_engine::onion::owning_keyframe(app.s.timeline(), *l, frame, e.id).map(|k| FrameItem { layer: *l, frame: k, element: e.id }))
         .collect();
-    // Nothing Edit Multiple Frames can edit (an armature, say): the playhead keeps its selection.
+    // Nothing Edit Multiple Frames can edit (an armature, say, or a blank frame): the playhead keeps
+    // its selection, and the multi-frame selection from before is let go, so Delete cannot reach it.
     if picked.is_empty() {
+        app.onion_ui.sel.clear();
         return;
     }
     app.s.selection.clear();
@@ -810,6 +812,24 @@ mod tests {
         // Without Edit Multiple Frames the menu is decided as usual.
         toggle_edit_multiple(&mut a);
         assert_eq!(enabled(&a, "edit.delete"), None);
+    }
+
+    /// A frame click where nothing Edit Multiple Frames can edit is selected lets go of the
+    /// multi-frame selection it replaces, so Delete cannot take the artwork selected before it.
+    #[test]
+    fn a_blank_frame_click_lets_go_of_the_earlier_selection_so_delete_leaves_it_alone() {
+        let mut a = app();
+        a.open_panel(Some("editmultiple"));
+        assert!(!a.onion_ui.sel.is_empty(), "the ball is selected");
+        let before = ball_counts(&a);
+        let blank = a.s.timeline().frame_count() + 3;
+        let layer = a.s.layer;
+        a.run("timeline.goto", json!({"frame": blank}));
+        a.frame_sel = Some(crate::timeline::FrameSel::cell(layer, blank));
+        crate::timeline::select_frame_art(&mut a);
+        assert!(a.onion_ui.sel.is_empty(), "the earlier multi-frame selection survived a click on a blank frame");
+        invoke(&mut a, "edit.delete");
+        assert_eq!(ball_counts(&a), before, "Delete changed artwork that was not selected");
     }
 
     #[test]

@@ -7,7 +7,11 @@
   including a shape tween's outline that only its end keyframe holds: **Delete** removes it from
   that keyframe, and reports how many items it actually removed. Artwork on an armature layer no
   longer disappears from the selection, and a bone, width point or pin picked with a tool no
-  longer takes **Delete** ahead of the artwork.
+  longer takes **Delete** ahead of the artwork. Edit Multiple Frames changes only the keyframes
+  between its markers: an outline that shows inside them but belongs to a keyframe past them is
+  left alone, and Clear, Cut, Move and the other multi-frame edits report how many items they left.
+  A frame click on a blank frame lets go of the earlier multi-frame selection, so Delete no longer
+  reaches artwork that was selected before it.
 * **A step-by-step guide to setting up ffmpeg for video** (#1064, in part). The guide's Video
   section now has **Setting up ffmpeg** for Windows, macOS, Linux and FreeBSD: where to get it,
   how to put it on your path or set `ANICRAFT_FFMPEG`, how to check for the encoders WebM and
