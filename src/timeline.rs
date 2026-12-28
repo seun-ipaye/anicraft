@@ -345,9 +345,17 @@ pub fn select_frame_art(app: &mut App) {
         crate::onion::clear_stage_selection(app);
     }
     let ids: Vec<u64> = sel.layers(&app.s.timeline().layers).iter().map(|l| l.0).collect();
-    if app.run("edit.select_all", json!({"layers": ids})).is_some() && editing {
-        // Edit Multiple Frames has a selection of its own.
-        crate::onion::adopt_selection(app);
+    if app.run("edit.select_all", json!({"layers": ids})).is_some() {
+        if editing {
+            // Edit Multiple Frames has a selection of its own.
+            crate::onion::adopt_selection(app);
+        }
+        // Say what the frame selection took, so the status line (and a screen reader) names the
+        // artwork now selected — or that a blank frame left nothing selected. With Edit Multiple
+        // Frames on, its selection counts; when adoption kept the playhead's selection instead
+        // (an armature layer, say), that one does.
+        let n = if editing && !app.onion_ui.sel.is_empty() { app.onion_ui.sel.len() } else { app.s.selection.len() };
+        app.status_ok(if n == 0 { tr!("No artwork selected").to_string() } else { trn!("{n} element selected", "{n} elements selected", n) });
     }
 }
 
@@ -3286,6 +3294,7 @@ mod tests {
         select_frame_art(&mut app);
         assert!(app.bone_sel.is_none() && app.width_sel.is_none() && app.warp_pin.is_none(), "a tool selection survived the frame click");
         assert!(!app.s.selection.is_empty(), "the artwork is selected");
+        assert_eq!(app.status.as_ref().map(|s| s.text.as_str()), Some("1 element selected"), "the status line says how much artwork was selected");
     }
 
     /// With Edit Multiple Frames on, a frame click takes the artwork as its own selection, and the
@@ -3301,6 +3310,33 @@ mod tests {
         select_frame_art(&mut app);
         assert_eq!(app.onion_ui.sel.len(), 1, "one item, on its keyframe");
         assert!(app.s.selection.is_empty(), "the playhead lets go");
+        assert_eq!(app.status.as_ref().map(|s| s.text.as_str()), Some("1 element selected"), "the status line counts the multi-frame selection");
+    }
+
+    /// Selecting frames announces how much artwork they took: several elements count up, and a
+    /// blank frame says nothing is selected — with Edit Multiple Frames on as well as off, where
+    /// the blank frame also lets go of the multi-frame selection from before.
+    #[test]
+    fn selecting_frames_announces_how_much_artwork_was_selected() {
+        for editing in [false, true] {
+            let ctx = egui::Context::default();
+            let mut app = App::with_context(&ctx, anicraft_engine::Session::default(), Some(std::path::PathBuf::from("unused.png")));
+            let l = app.s.layer;
+            app.run("draw.rect", json!({"x": 0, "y": 0, "w": 20, "h": 20, "fill": "#000000", "stroke": null, "object": true}));
+            app.run("draw.rect", json!({"x": 40, "y": 0, "w": 20, "h": 20, "fill": "#000000", "stroke": null, "object": true}));
+            app.run("timeline.insert_frame", json!({"layer": l.0, "frame": 0, "count": 4}));
+            app.onion.edit_multiple = editing;
+            app.frame_sel = Some(FrameSel::cell(l, 0));
+            select_frame_art(&mut app);
+            assert_eq!(app.status.as_ref().map(|s| s.text.as_str()), Some("2 elements selected"), "both rectangles (Edit Multiple Frames: {editing})");
+            // A blank keyframe past the artwork: nothing is selected, and it says so.
+            app.run("timeline.insert_blank_keyframe", json!({"layer": l.0, "frame": 5}));
+            app.s.set_frame(5);
+            app.frame_sel = Some(FrameSel::cell(l, 5));
+            select_frame_art(&mut app);
+            assert!(app.s.selection.is_empty() && app.onion_ui.sel.is_empty(), "nothing stays selected (Edit Multiple Frames: {editing})");
+            assert_eq!(app.status.as_ref().map(|s| s.text.as_str()), Some("No artwork selected"), "a blank frame says so (Edit Multiple Frames: {editing})");
+        }
     }
 
     /// #653: at any reachable layers-column width (down to the narrowest), the View Only the

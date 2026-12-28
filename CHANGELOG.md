@@ -11,7 +11,8 @@
   between its markers: an outline that shows inside them but belongs to a keyframe past them is
   left alone, and Clear, Cut, Move and the other multi-frame edits report how many items they left.
   A frame click on a blank frame lets go of the earlier multi-frame selection, so Delete no longer
-  reaches artwork that was selected before it.
+  reaches artwork that was selected before it. Selecting frames says in the status line how many
+  elements it selected, or that no artwork is selected on a blank frame.
 * **A step-by-step guide to setting up ffmpeg for video** (#1064, in part). The guide's Video
   section now has **Setting up ffmpeg** for Windows, macOS, Linux and FreeBSD: where to get it,
   how to put it on your path or set `ANICRAFT_FFMPEG`, how to check for the encoders WebM and
