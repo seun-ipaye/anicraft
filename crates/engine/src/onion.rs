@@ -275,6 +275,21 @@ pub fn onion_frames(tl: &Timeline, playhead: u32, skin: &OnionSkin) -> Vec<Extra
     out
 }
 
+/// The keyframe that owns `element` on `layer` as Edit Multiple Frames reaches it from `frame`:
+/// the keyframe covering `frame` when it holds the element, else the keyframe that does. A shape
+/// tween draws an outline that only its end keyframe holds, so its owner is that end keyframe, not
+/// the one under the playhead. `None` when the layer is not one Edit Multiple Frames edits, or no
+/// keyframe holds the element.
+pub fn owning_keyframe(tl: &Timeline, layer: LayerId, frame: u32, element: ElementId) -> Option<u32> {
+    let i = tl.layers.iter().position(|l| l.id == layer)?;
+    if !multi_editable(tl, i) {
+        return None;
+    }
+    let l = tl.layers.get(i)?;
+    let holds = |k: &anicraft_doc::Keyframe| k.elements.iter().any(|e| e.id == element);
+    l.keyframe_at(frame).filter(|k| holds(k)).or_else(|| l.keyframes.iter().map(|k| &**k).find(|k| holds(k))).map(|k| k.start)
+}
+
 /// The keyframes Edit Multiple Frames draws besides the playhead's: on each editable layer,
 /// every keyframe whose span reaches into `first..=last` except the one under the playhead,
 /// drawn as it looks on its first frame. Grouped by that frame, in frame order.
@@ -596,7 +611,14 @@ impl Session {
         parts.push(dl);
         starts.push(now);
         let (dl, from) = interleave(tl, parts);
-        let frames = dl.items.iter().zip(&from).map(|(it, &k)| starts.get(k).and_then(|s| s.iter().find(|(l, _)| *l == it.layer)).map(|(_, f)| *f)).collect();
+        // Each item belongs to the keyframe that holds it (a tween's end-only outline to the end
+        // keyframe), so Delete and the selection act on that keyframe.
+        let frames = dl
+            .items
+            .iter()
+            .zip(&from)
+            .map(|(it, &k)| starts.get(k).and_then(|s| s.iter().find(|(l, _)| *l == it.layer)).map(|(_, f)| owning_keyframe(tl, it.layer, *f, it.element).unwrap_or(*f)))
+            .collect();
         (dl, frames)
     }
 
