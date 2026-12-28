@@ -270,13 +270,13 @@ fn an_end_only_outline_of_a_shape_tween_is_deleted_from_the_end_keyframe() {
 
 /// Deleting everything shown removes each item from its own keyframe, and counts what was removed:
 /// the tweened start outline (on 0), the end-only outline and the end keyframe's copy of the start
-/// outline (both on 5).
+/// outline (both on 5) — three rectangles, four outline runs each.
 #[test]
 fn deleting_everything_shown_counts_each_keyframe_the_items_belong_to() {
     let (mut s, layer, grown) = tween_with_end_only_outline();
     let start_outline = key(&s, layer, 0).elements[0].id;
     let v = run(&mut s, "frames.delete", json!({"first": 0, "last": 5}));
-    assert_eq!((v["deleted"].as_u64(), v["keyframes"].as_u64()), (Some(3), Some(2)));
+    assert_eq!((v["deleted"].as_u64(), v["keyframes"].as_u64()), (Some(12), Some(2)));
     assert!(key(&s, layer, 0).elements.iter().all(|e| e.id != start_outline));
     assert!(key(&s, layer, 5).elements.iter().all(|e| e.id != grown));
 }
