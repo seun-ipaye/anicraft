@@ -329,6 +329,25 @@ fn an_end_only_outline_is_owned_by_its_tween_end_not_an_earlier_copy() {
     assert_eq!(crate::onion::owning_keyframe(tl, layer, 7, x), Some(10), "owned by the end keyframe, not the copy on frame 0");
 }
 
+/// Copy, Transform and Align inside the markers leave the end keyframe past them alone too, and
+/// report how many items they left, as Clear and Move do.
+#[test]
+fn copy_transform_and_align_inside_the_markers_leave_an_end_keyframe_outside_them() {
+    let (mut s, layer, grown) = tween_with_end_only_outline();
+    let outside = s.multi_frame_items(0, 3).iter().filter(|(it, _)| it.frame > 3).count() as u64;
+    assert!(outside > 0, "the end-only outline shows inside the markers, owned outside them");
+    let bounds = |s: &Session| key(s, layer, 5).elements.iter().find(|e| e.id == grown).map(|e| e.bounds(&s.doc));
+    let before = bounds(&s);
+    let v = run(&mut s, "frames.copy", json!({"first": 0, "last": 3}));
+    assert_eq!(v["outside"].as_u64(), Some(outside), "copy");
+    let v = run(&mut s, "frames.transform", json!({"first": 0, "last": 3, "scale_x": 2}));
+    assert_eq!(v["outside"].as_u64(), Some(outside), "transform");
+    assert_eq!(bounds(&s), before, "frame 5 transformed");
+    let v = run(&mut s, "frames.align", json!({"first": 0, "last": 3, "edge": "left"}));
+    assert_eq!(v["outside"].as_u64(), Some(outside), "align");
+    assert_eq!(bounds(&s), before, "frame 5 aligned");
+}
+
 /// Deleting everything shown removes each item from its own keyframe, and counts what was removed:
 /// the tweened start outline (on 0), the end-only outline and the end keyframe's copy of the start
 /// outline (both on 5) — three rectangles, four outline runs each.
