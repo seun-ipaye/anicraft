@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* **Selecting a frame selects its artwork for Edit Multiple Frames** (#1025, #1077). Clicking a
+  frame cell with **Edit Multiple Frames** on now takes its artwork as the multi-frame selection,
+  including a shape tween's outline that only its end keyframe holds: **Delete** removes it from
+  that keyframe, and reports how many items it actually removed. Artwork on an armature layer no
+  longer disappears from the selection, and a bone, width point or pin picked with a tool no
+  longer takes **Delete** ahead of the artwork.
 * **A step-by-step guide to setting up ffmpeg for video** (#1064, in part). The guide's Video
   section now has **Setting up ffmpeg** for Windows, macOS, Linux and FreeBSD: where to get it,
   how to put it on your path or set `ANICRAFT_FFMPEG`, how to check for the encoders WebM and

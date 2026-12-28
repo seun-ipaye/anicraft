@@ -335,8 +335,17 @@ pub fn select_frame_art(app: &mut App) {
     app.raw_anchors.clear();
     app.raw_ends.clear();
     app.motion_anchors.clear();
+    // A bone, width point or pin picked with a tool would take Delete ahead of the artwork.
+    app.width_sel = None;
+    app.warp_pin = None;
+    app.bone_sel = None;
+    let editing = crate::onion::editing(app);
+    // A live marquee cut is healed first: adopting its pieces would otherwise drop them at the next command.
+    if editing {
+        crate::onion::clear_stage_selection(app);
+    }
     let ids: Vec<u64> = sel.layers(&app.s.timeline().layers).iter().map(|l| l.0).collect();
-    if app.run("edit.select_all", json!({"layers": ids})).is_some() && crate::onion::editing(app) {
+    if app.run("edit.select_all", json!({"layers": ids})).is_some() && editing {
         // Edit Multiple Frames has a selection of its own.
         crate::onion::adopt_selection(app);
     }
@@ -3260,6 +3269,38 @@ mod tests {
         assert_eq!(app.s.timeline().layer(top).and_then(|l| l.parent), Some(folder), "moved child stays inside the folder");
         assert_eq!(app.s.timeline().layer(bottom).and_then(|l| l.parent), Some(folder), "sibling stays inside the folder");
         assert_eq!(shown_ids(&app), vec![top], "after the drag ends, the filter follows the now-active child");
+    }
+
+    /// A bone, width point or pin picked with a tool must not take Delete ahead of the artwork that
+    /// a frame click selects.
+    #[test]
+    fn a_frame_click_clears_the_tool_selections_delete_would_take() {
+        let ctx = egui::Context::default();
+        let mut app = App::with_context(&ctx, anicraft_engine::Session::default(), Some(std::path::PathBuf::from("unused.png")));
+        let l = app.s.layer;
+        app.run("draw.rect", json!({"x": 0, "y": 0, "w": 20, "h": 20, "fill": "#000000", "stroke": null, "object": true}));
+        app.bone_sel = Some(anicraft_engine::doc::BoneId(1));
+        app.width_sel = Some((anicraft_engine::doc::ElementId(1), 0));
+        app.warp_pin = Some((anicraft_engine::doc::ElementId(1), anicraft_engine::doc::warp::PinId(0)));
+        app.frame_sel = Some(FrameSel::cell(l, 0));
+        select_frame_art(&mut app);
+        assert!(app.bone_sel.is_none() && app.width_sel.is_none() && app.warp_pin.is_none(), "a tool selection survived the frame click");
+        assert!(!app.s.selection.is_empty(), "the artwork is selected");
+    }
+
+    /// With Edit Multiple Frames on, a frame click takes the artwork as its own selection, and the
+    /// playhead's selection lets go.
+    #[test]
+    fn a_frame_click_with_edit_multiple_frames_takes_the_artwork() {
+        let ctx = egui::Context::default();
+        let mut app = App::with_context(&ctx, anicraft_engine::Session::default(), Some(std::path::PathBuf::from("unused.png")));
+        let l = app.s.layer;
+        app.run("draw.rect", json!({"x": 0, "y": 0, "w": 20, "h": 20, "fill": "#000000", "stroke": null, "object": true}));
+        app.onion.edit_multiple = true;
+        app.frame_sel = Some(FrameSel::cell(l, 0));
+        select_frame_art(&mut app);
+        assert_eq!(app.onion_ui.sel.len(), 1, "one item, on its keyframe");
+        assert!(app.s.selection.is_empty(), "the playhead lets go");
     }
 
     /// #653: at any reachable layers-column width (down to the narrowest), the View Only the

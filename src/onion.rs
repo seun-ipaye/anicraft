@@ -479,17 +479,29 @@ pub fn invoke(app: &mut App, id: &str) -> bool {
 }
 
 /// Takes what a command selected at the playhead as the multi-frame selection (each element on
-/// its layer's keyframe there), and lets go of the playhead's selection.
+/// the keyframe that owns it), and lets go of the playhead's selection. When none of it is
+/// editable here, the playhead's selection stays.
 pub fn adopt_selection(app: &mut App) {
     let frame = app.s.frame;
-    let picked: Vec<FrameItem> = app.s.selected_elements().iter().filter_map(|(l, e)| app.s.timeline().layer(*l).and_then(|x| x.keyframe_at(frame)).map(|k| FrameItem { layer: *l, frame: k.start, element: e.id })).collect();
+    // Each item with the keyframe that owns it (a tween's end-only outline is the end keyframe's),
+    // on the layers Edit Multiple Frames edits.
+    let picked: Vec<FrameItem> = app
+        .s
+        .selected_elements()
+        .iter()
+        .filter_map(|(l, e)| anicraft_engine::onion::owning_keyframe(app.s.timeline(), *l, frame, e.id).map(|k| FrameItem { layer: *l, frame: k, element: e.id }))
+        .collect();
+    // Nothing Edit Multiple Frames can edit (an armature, say): the playhead keeps its selection.
+    if picked.is_empty() {
+        return;
+    }
     app.s.selection.clear();
     app.onion_ui.sel = picked;
 }
 
 /// Lets go of the playhead's selection (healing any provisional cut) so Edit Multiple Frames
 /// never shows or edits two selections at once.
-fn clear_stage_selection(app: &mut App) {
+pub fn clear_stage_selection(app: &mut App) {
     if !app.s.selection.is_empty() {
         app.run("edit.deselect", json!({}));
     }
