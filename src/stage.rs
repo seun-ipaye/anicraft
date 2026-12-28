@@ -389,6 +389,7 @@ fn layer_colour_edge(layer: &anicraft_engine::doc::Layer, item: &anicraft_engine
 }
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
+    if app.stagger.is_some() { ui.disable(); }
     let array_active = app.s.array_preview_active();
     #[cfg(test)]
     { app.stage_cache.filtered_array.presented = None; }
@@ -975,7 +976,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         app.drag = Drag::None;
     }
     // A polygon in progress: Enter closes it, Backspace takes a corner back, Esc cancels.
-    crate::lasso::keys(app, ui, shift, multi);
+    if app.stagger.is_none() {
+        crate::lasso::keys(app, ui, shift, multi);
+    }
 
     if resp.drag_stopped() {
         match app.drag {
@@ -1199,6 +1202,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             for id in ["edit.undo", "edit.redo"] {
                 crate::menus::cmd_item(app, ui, id);
             }
+            ui.separator();
+            // Modify › Document Settings, as Animate's "Document..." here (#1023).
+            crate::menus::cmd_item(app, ui, "doc.set_stage");
         } else {
             for id in ["edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete"] {
                 crate::menus::cmd_item(app, ui, id);
@@ -5287,6 +5293,10 @@ fn text_editor(app: &mut App, ui: &mut egui::Ui, stage_origin: Pos2, zoom: f32) 
     let (runs, last) = (te.runs.clone(), te.last.clone());
     egui::Area::new(egui::Id::unique("stage_text_edit")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
         egui::Frame::new().fill(paper).stroke(Stroke::new(1.0, T.selection)).inner_margin(4.0).show(ui, |ui| {
+            // The caret and IME underline sit on the stage's colour here, not the theme's field (#765).
+            let ink = crate::theme::stage_ink(paper);
+            let v = ui.visuals_mut();
+            (v.text_cursor.stroke.color, v.ime_composition.active_underline_stroke.color, v.ime_composition.inactive_underline_stroke.color) = (ink, ink, ink);
             let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
                 let job = crate::rich_edit::layout_job(&runs, &last, buf.as_str(), zoom, wrap);
                 ui.fonts_mut(|f| f.layout_job(job))
@@ -6564,6 +6574,50 @@ mod pointer_tests {
                 assert_eq!(app.s.selection.len(), 1);
             }
         }
+    }
+
+    /// #1023: the menu of an empty spot offers Document Settings; artwork keeps its own menu.
+    #[test]
+    fn right_clicking_the_empty_stage_offers_document_settings() {
+        let (mut app, ctx, at) = scene();
+        ctx.enable_accesskit();
+        let mut t = 1.0;
+        let mut frame = |app: &mut App, events: Vec<Event>| {
+            t += 0.1;
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 940.0))), time: Some(t), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| app.frame(ui));
+            out.textures_delta.clear();
+            out.platform_output.accesskit_update.map(|u| u.nodes).unwrap_or_default()
+        };
+        let secondary = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE };
+        // The middle of the menu item whose name starts with `name`.
+        let find = |nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)], name: &str| {
+            let item = nodes.iter().find(|(_, n)| n.role() == egui::accesskit::Role::Button && n.label().is_some_and(|l| l.starts_with(name)));
+            item.and_then(|(_, n)| n.bounds()).map(|b| pos2((b.x0 + b.x1) as f32 * 0.5, (b.y0 + b.y1) as f32 * 0.5))
+        };
+
+        // On the rectangle's fill: the selection's menu, without it.
+        let p = at(200.0, 160.0);
+        frame(&mut app, vec![Event::PointerMoved(p)]);
+        frame(&mut app, vec![secondary(p, true)]);
+        frame(&mut app, vec![secondary(p, false)]);
+        let nodes = frame(&mut app, Vec::new());
+        assert!(find(&nodes, "Cut").is_some(), "the artwork's menu is open");
+        assert!(find(&nodes, "Document Settings").is_none());
+        frame(&mut app, vec![Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
+        frame(&mut app, Vec::new());
+
+        let p = at(450.0, 350.0);
+        frame(&mut app, vec![Event::PointerMoved(p)]);
+        frame(&mut app, vec![secondary(p, true)]);
+        frame(&mut app, vec![secondary(p, false)]);
+        let nodes = frame(&mut app, Vec::new());
+        let item = find(&nodes, "Document Settings").expect("the empty stage's menu has Document Settings");
+        assert!(app.doc_settings.is_none());
+        frame(&mut app, vec![Event::PointerMoved(item)]);
+        frame(&mut app, vec![button(item, true)]);
+        frame(&mut app, vec![button(item, false)]);
+        assert!(app.doc_settings.is_some(), "choosing it opens the dialog");
     }
 
     /// #343 (P-017): the first click that takes one piece of raw artwork with others joined to it
